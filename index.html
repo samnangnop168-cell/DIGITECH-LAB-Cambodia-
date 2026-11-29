@@ -1,0 +1,1789 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#090514" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>DigiTech Lab • Smart Lighting Hub</title>
+  <link rel="manifest" href="manifest.json" />
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Khmer:wght@400;600;700&family=Orbitron:wght@500;700;900&family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 18px 16px 54px;
+      min-height: 100vh;
+      font-family: 'Poppins', 'Noto Sans Khmer', sans-serif;
+      background: #090514;
+      background-image: radial-gradient(circle at 50% 0%, #241047 0%, #090514 65%);
+      color: #f5f3ff;
+      overflow-x: hidden;
+      touch-action: manipulation;
+    }
+
+    #bgCanvas {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    .bg-glow {
+      position: fixed;
+      width: 640px; height: 640px;
+      background: radial-gradient(circle, rgba(168, 85, 247, 0.2) 0%, rgba(0,0,0,0) 70%);
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    .app {
+      position: relative;
+      z-index: 5;
+      max-width: 960px;
+      margin: 0 auto;
+    }
+
+    .header-card {
+      background: rgba(24, 14, 48, 0.88);
+      border: 1px solid rgba(168, 85, 247, 0.28);
+      border-radius: 22px;
+      padding: 20px 22px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+      margin-bottom: 14px;
+    }
+    .brand-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1.6px;
+      text-transform: uppercase;
+      color: #e9d5ff;
+      background: rgba(126, 34, 206, 0.45);
+      border: 1px solid rgba(192, 132, 252, 0.35);
+      padding: 5px 12px;
+      border-radius: 999px;
+    }
+
+    /* 3D Animated Cambodia Flag */
+    .flag-3d-wrap {
+      position: relative;
+      width: 96px;
+      height: 62px;
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5), 0 0 14px rgba(168, 85, 247, 0.2);
+      flex-shrink: 0;
+      perspective: 420px;
+    }
+    .flag-3d-cloth {
+      width: 100%;
+      height: 100%;
+      transform-origin: 20% 50%;
+      transform-style: preserve-3d;
+      animation: flag3DWave 2.8s ease-in-out infinite;
+    }
+    .flag-3d-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .flag-3d-folds {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: linear-gradient(
+        90deg,
+        rgba(255, 255, 255, 0.14) 0%,
+        rgba(0, 0, 0, 0.18) 20%,
+        rgba(255, 255, 255, 0.22) 42%,
+        rgba(0, 0, 0, 0.20) 66%,
+        rgba(255, 255, 255, 0.14) 88%,
+        rgba(0, 0, 0, 0.16) 100%
+      );
+      background-size: 200% 100%;
+      mix-blend-mode: soft-light;
+      animation: flag3DLight 2.8s ease-in-out infinite;
+    }
+    @keyframes flag3DWave {
+      0%, 100% {
+        transform: rotateY(-9deg) rotateX(2deg) skewY(-1.5deg) scaleX(1);
+      }
+      50% {
+        transform: rotateY(10deg) rotateX(-2deg) skewY(1.8deg) scaleX(1.02);
+      }
+    }
+    @keyframes flag3DLight {
+      0%, 100% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 800;
+      color: #ffffff;
+    }
+    .sub {
+      font-size: 13px;
+      color: #a79ec7;
+      margin-top: 4px;
+    }
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .lang-btn {
+      background: rgba(126, 34, 206, 0.45);
+      border: 1px solid rgba(192, 132, 252, 0.45);
+      color: #ffffff;
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-size: 12px;
+      font-weight: 700;
+      font-family: 'Poppins', 'Noto Sans Khmer', sans-serif;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.2s ease;
+    }
+    .lang-btn:hover { background: rgba(147, 51, 234, 0.65); }
+    .lang-btn:active { transform: scale(0.96); }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: #cbd5e1;
+      background: rgba(15, 10, 28, 0.85);
+      border: 1px solid rgba(168, 85, 247, 0.22);
+      padding: 8px 16px;
+      border-radius: 999px;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 8px #ef4444; }
+    .dot.online { background: #10b981; box-shadow: 0 0 10px #10b981; }
+
+    .login-card {
+      background: rgba(24, 14, 48, 0.92);
+      border: 1px solid rgba(192, 132, 252, 0.38);
+      border-radius: 22px;
+      padding: 20px;
+      margin-bottom: 14px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+    }
+    .auth-tabs {
+      display: inline-flex;
+      gap: 8px;
+      margin-bottom: 12px;
+      background: rgba(13, 7, 28, 0.82);
+      padding: 5px;
+      border-radius: 14px;
+      border: 1px solid rgba(168, 85, 247, 0.25);
+    }
+    .auth-tab {
+      border: none;
+      background: transparent;
+      color: #b7aed4;
+      padding: 8px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 700;
+      font-family: 'Poppins', 'Noto Sans Khmer', sans-serif;
+      cursor: pointer;
+    }
+    .auth-tab.active {
+      background: linear-gradient(135deg, #9333ea, #7e22ce);
+      color: #ffffff;
+    }
+    .login-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: #e9d5ff;
+      margin-bottom: 6px;
+    }
+    .login-sub {
+      font-size: 12.5px;
+      color: #a79ec7;
+      margin-bottom: 12px;
+      line-height: 1.5;
+    }
+    .login-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr auto;
+      gap: 10px;
+      align-items: center;
+    }
+    .login-row.login-mode {
+      grid-template-columns: 1fr 1fr auto;
+    }
+    @media (max-width: 720px) {
+      .login-row, .login-row.login-mode { grid-template-columns: 1fr; }
+    }
+    .pin-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .pin-wrap input {
+      padding-right: 42px;
+    }
+    .eye-btn {
+      position: absolute;
+      right: 10px;
+      background: transparent;
+      border: none;
+      color: #d8b4fe;
+      font-size: 15px;
+      cursor: pointer;
+      padding: 4px;
+    }
+    .remember-row {
+      margin-top: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .remember-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #e9d5ff;
+      cursor: pointer;
+      user-select: none;
+    }
+    .remember-toggle input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: #9333ea;
+      cursor: pointer;
+    }
+    .hidden { display: none !important; }
+
+    .master-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 640px) {
+      .master-row { grid-template-columns: 1fr; }
+    }
+
+    .btn {
+      border: none;
+      border-radius: 14px;
+      padding: 13px 18px;
+      font-size: 14px;
+      font-weight: 700;
+      font-family: 'Poppins', 'Noto Sans Khmer', sans-serif;
+      cursor: pointer;
+      transition: transform 0.12s ease, box-shadow 0.2s ease;
+    }
+    .btn:active { transform: scale(0.98); }
+
+    .btn-all-on {
+      background: #eab308;
+      color: #140d00;
+      box-shadow: 0 6px 20px rgba(234, 179, 8, 0.22);
+    }
+    .btn-all-off {
+      background: rgba(24, 14, 48, 0.88);
+      border: 1px solid rgba(168, 85, 247, 0.28);
+      color: #f5f3ff;
+    }
+    .btn-purple {
+      background: linear-gradient(135deg, #9333ea, #7e22ce);
+      color: #ffffff;
+      box-shadow: 0 6px 22px rgba(147, 51, 234, 0.45);
+    }
+
+    .report-card {
+      background: rgba(24, 14, 48, 0.9);
+      border: 1px solid rgba(192, 132, 252, 0.35);
+      border-radius: 20px;
+      padding: 14px 18px;
+      margin-bottom: 14px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
+    }
+    .report-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+    .report-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #e9d5ff;
+      letter-spacing: 0.4px;
+    }
+    .report-instruction {
+      font-size: 12.5px;
+      color: #cbd5e1;
+      background: rgba(13, 7, 28, 0.72);
+      border-left: 3px solid #c084fc;
+      border-radius: 10px;
+      padding: 8px 12px;
+      margin-bottom: 10px;
+      line-height: 1.5;
+    }
+    .report-replay-btn {
+      background: rgba(147, 51, 234, 0.35);
+      border: 1px solid rgba(216, 180, 254, 0.45);
+      color: #ffffff;
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 12px;
+      font-weight: 700;
+      font-family: 'Poppins', 'Noto Sans Khmer', sans-serif;
+      cursor: pointer;
+    }
+    .report-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .report-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: rgba(13, 7, 28, 0.88);
+      border: 1px solid rgba(168, 85, 247, 0.25);
+      color: #f5f3ff;
+    }
+    .report-pill.is-on {
+      border-color: rgba(250, 204, 21, 0.6);
+      color: #fde047;
+    }
+    .report-pill.is-off {
+      border-color: rgba(192, 132, 252, 0.35);
+      color: #d8b4fe;
+    }
+    .report-thanks {
+      margin-top: 10px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #e9d5ff;
+      line-height: 1.5;
+    }
+
+    .register-box {
+      background: rgba(24, 14, 48, 0.88);
+      border: 1px solid rgba(168, 85, 247, 0.28);
+      border-radius: 22px;
+      padding: 16px;
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    @media (max-width: 640px) {
+      .register-box { grid-template-columns: 1fr; }
+    }
+    input {
+      width: 100%;
+      background: #0d071b;
+      border: 1px solid rgba(168, 85, 247, 0.25);
+      color: #f5f3ff;
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-size: 14px;
+      font-family: 'Poppins', 'Noto Sans Khmer', sans-serif;
+      outline: none;
+    }
+    input::placeholder { color: #6d6488; }
+    input:focus { border-color: #c084fc; }
+
+    .hud-list {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .hud-section {
+      background: rgba(20, 12, 42, 0.84);
+      border: 1px solid rgba(168, 85, 247, 0.26);
+      border-radius: 26px;
+      padding: 20px;
+      text-align: center;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+    }
+    .hud-section.light-active {
+      border-color: rgba(250, 204, 21, 0.45);
+      box-shadow: 0 0 36px rgba(250, 204, 21, 0.14), 0 16px 40px rgba(0, 0, 0, 0.45);
+    }
+
+    .hud-top-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .hud-chip {
+      background: rgba(13, 7, 28, 0.88);
+      border: 1px solid rgba(192, 132, 252, 0.25);
+      border-radius: 14px;
+      padding: 8px 14px;
+      font-family: 'Orbitron', 'Noto Sans Khmer', sans-serif;
+      font-size: 12px;
+      color: #d8b4fe;
+    }
+    .picker-cluster {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .lamp-badge-select {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(13, 7, 28, 0.92);
+      border: 1px solid rgba(192, 132, 252, 0.35);
+      color: #ffffff;
+      border-radius: 12px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .quick-remove {
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(248, 113, 113, 0.35);
+      color: #fca5a5;
+      border-radius: 10px;
+      padding: 9px 11px;
+      font-size: 12px;
+      font-weight: 700;
+      font-family: 'Poppins', 'Noto Sans Khmer', sans-serif;
+      cursor: pointer;
+    }
+
+    .schedule-bar {
+      margin: 12px auto 0;
+      max-width: 680px;
+      background: rgba(13, 7, 28, 0.82);
+      border: 1px solid rgba(192, 132, 252, 0.25);
+      border-radius: 16px;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 12.5px;
+      color: #e9d5ff;
+    }
+    .schedule-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 600;
+    }
+    .schedule-item input[type="time"] {
+      width: auto;
+      padding: 6px 10px;
+      font-size: 12px;
+      border-radius: 10px;
+      color-scheme: dark;
+    }
+    .schedule-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      font-weight: 700;
+      color: #fde047;
+      user-select: none;
+    }
+    .schedule-toggle input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: #eab308;
+      cursor: pointer;
+    }
+
+    .house-container {
+      max-width: 420px;
+      margin: 0 auto;
+      cursor: pointer;
+      transition: transform 0.25s ease;
+    }
+    .house-container:hover { transform: scale(1.02); }
+    .house-container:active { transform: scale(0.98); }
+    svg.hud-svg { width: 100%; height: auto; filter: drop-shadow(0 18px 30px rgba(0,0,0,0.6)); }
+
+    .iso-wall-dark { fill: #241642; transition: fill 0.5s ease; }
+    .iso-wall-light { fill: #372263; transition: fill 0.5s ease; }
+    .iso-roof-left { fill: #160c2b; transition: fill 0.5s ease; }
+    .iso-roof-right { fill: #2b1952; transition: fill 0.5s ease; }
+    .iso-glass { fill: rgba(192, 132, 252, 0.18); stroke: rgba(192, 132, 252, 0.5); stroke-width: 1.5; transition: all 0.5s ease; }
+
+    .glow-layer { opacity: 0; transition: opacity 0.5s ease; }
+    .puppy-awake { opacity: 0; transition: opacity 0.3s ease; }
+    .puppy-sleep { opacity: 1; transition: opacity 0.3s ease; }
+    .butterfly { opacity: 0; transition: opacity 0.3s ease; }
+
+    .hud-section.light-active .iso-glass {
+      fill: rgba(250, 204, 21, 0.88);
+      stroke: #fef08a;
+      filter: drop-shadow(0 0 15px rgba(250, 204, 21, 0.8));
+    }
+    .hud-section.light-active .iso-wall-dark { fill: #372263; }
+    .hud-section.light-active .iso-wall-light { fill: #4c2f87; }
+    .hud-section.light-active .glow-layer { opacity: 1; }
+    .hud-section.light-active .puppy-awake { opacity: 1; }
+    .hud-section.light-active .puppy-sleep { opacity: 0; }
+    .hud-section.light-active .butterfly { opacity: 1; animation: flyButterfly 4s infinite ease-in-out; }
+
+    .sleep-z { animation: floatZ 2s infinite ease-in-out; }
+    @keyframes floatZ {
+      0% { transform: translateY(0px) scale(0.8); opacity: 0.3; }
+      50% { transform: translateY(-12px) scale(1.15); opacity: 1; }
+      100% { transform: translateY(-24px) scale(0.9); opacity: 0; }
+    }
+    @keyframes flyButterfly {
+      0% { transform: translate(0px, 0px) scale(1) rotate(0deg); }
+      25% { transform: translate(25px, -25px) scale(1.1) rotate(15deg); }
+      50% { transform: translate(45px, -10px) scale(0.95) rotate(-10deg); }
+      75% { transform: translate(20px, 15px) scale(1.05) rotate(5deg); }
+      100% { transform: translate(0px, 0px) scale(1) rotate(0deg); }
+    }
+    .wing-left { transform-origin: 342px 170px; animation: flapLeft 0.18s infinite alternate ease-in-out; }
+    .wing-right { transform-origin: 354px 170px; animation: flapRight 0.18s infinite alternate ease-in-out; }
+    @keyframes flapLeft { 0% { transform: rotateY(0deg); } 100% { transform: rotateY(65deg); } }
+    @keyframes flapRight { 0% { transform: rotateY(0deg); } 100% { transform: rotateY(-65deg); } }
+
+    .hud-controls {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .voice-btn {
+      background: linear-gradient(135deg, #a855f7 0%, #6d28d9 100%);
+      color: #ffffff;
+      border: 1px solid rgba(216, 180, 254, 0.4);
+      padding: 10px 22px;
+      border-radius: 999px;
+      font-weight: 600;
+      font-size: 13px;
+      font-family: 'Poppins', 'Noto Sans Khmer', sans-serif;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .hint-text {
+      color: #e9d5ff;
+      font-size: 13px;
+      font-weight: 600;
+      background: rgba(13, 7, 28, 0.78);
+      border: 1px solid rgba(192, 132, 252, 0.25);
+      padding: 9px 18px;
+      border-radius: 999px;
+    }
+    .install-banner {
+      display: none;
+      margin-top: 18px;
+      background: rgba(168, 85, 247, 0.14);
+      border: 1px solid rgba(192, 132, 252, 0.45);
+      border-radius: 18px;
+      padding: 14px 16px;
+      text-align: center;
+    }
+    .install-btn {
+      background: linear-gradient(135deg, #9333ea, #6d28d9);
+      color: #fff;
+      border: none;
+      padding: 11px 18px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 14px;
+      font-family: 'Poppins', 'Noto Sans Khmer', sans-serif;
+      cursor: pointer;
+    }
+    .ios-hint { font-size: 13px; color: #f5f3ff; line-height: 1.45; }
+  </style>
+</head>
+<body>
+  <canvas id="bgCanvas"></canvas>
+  <div class="bg-glow"></div>
+
+  <div class="app">
+    <div class="header-card">
+      <div>
+        <div class="brand-row">
+          <span class="badge">DIGITECH LAB</span>
+          <div class="flag-3d-wrap" title="Cambodia / កម្ពុជា">
+            <div class="flag-3d-cloth">
+              <svg class="flag-3d-svg" viewBox="0 0 186 120" xmlns="http://www.w3.org/2000/svg" aria-label="Cambodia 3D Flag">
+                <defs>
+                  <linearGradient id="khBlueHdr" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stop-color="#183693"/>
+                    <stop offset="50%" stop-color="#0d2570"/>
+                    <stop offset="100%" stop-color="#071647"/>
+                  </linearGradient>
+                  <linearGradient id="khRedHdr" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stop-color="#e31937"/>
+                    <stop offset="50%" stop-color="#c8102e"/>
+                    <stop offset="100%" stop-color="#96071e"/>
+                  </linearGradient>
+                  <linearGradient id="khTempleHdr" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stop-color="#ffffff"/>
+                    <stop offset="70%" stop-color="#f1f5f9"/>
+                    <stop offset="100%" stop-color="#cbd5e1"/>
+                  </linearGradient>
+                </defs>
+                <rect x="0" y="0" width="186" height="30" fill="url(#khBlueHdr)"/>
+                <rect x="0" y="30" width="186" height="60" fill="url(#khRedHdr)"/>
+                <rect x="0" y="90" width="186" height="30" fill="url(#khBlueHdr)"/>
+
+                <g fill="url(#khTempleHdr)" stroke="#94a3b8" stroke-width="0.6" stroke-linejoin="round">
+                  <path d="M93 29 L88 40 L90 40 L86 50 L88 50 L85 60 L101 60 L98 50 L100 50 L96 40 L98 40 Z"/>
+                  <path d="M64 43 L60 51 L62 51 L59 59 L61 59 L59 67 L70 67 L68 59 L70 59 L67 51 L69 51 Z"/>
+                  <path d="M122 43 L118 51 L120 51 L117 59 L119 59 L117 67 L128 67 L126 59 L128 59 L125 51 L127 51 Z"/>
+                  <rect x="66" y="62" width="54" height="14"/>
+                  <rect x="52" y="67" width="82" height="9"/>
+                  <rect x="88" y="57" width="10" height="19"/>
+                  <polygon points="48,76 138,76 142,80 44,80"/>
+                  <polygon points="44,80 142,80 146,84 40,84"/>
+                  <polygon points="40,84 146,84 150,88 36,88"/>
+                </g>
+                <g stroke="#64748b" stroke-width="0.7" opacity="0.65">
+                  <line x1="93" y1="32" x2="93" y2="88"/>
+                  <line x1="64" y1="46" x2="64" y2="88"/>
+                  <line x1="122" y1="46" x2="122" y2="88"/>
+                  <line x1="42" y1="82" x2="144" y2="82"/>
+                  <line x1="38" y1="86" x2="148" y2="86"/>
+                </g>
+              </svg>
+            </div>
+            <div class="flag-3d-folds"></div>
+          </div>
+        </div>
+        <h1 id="appTitle">Smart Lighting Hub</h1>
+        <div class="sub" id="summaryText">Please log in or register a customer account</div>
+      </div>
+      <div class="header-right">
+        <button class="lang-btn hidden" id="logoutBtn" onclick="logoutCustomer()">Logout</button>
+        <button class="lang-btn" id="langBtn" onclick="toggleLanguage()">ភាសាខ្មែរ / EN</button>
+        <div class="status-pill">
+          <div class="dot" id="connDot"></div>
+          <span id="connText">Connecting...</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Customer Account Login / Register Section -->
+    <div class="login-card" id="loginCard">
+      <div class="auth-tabs">
+        <button type="button" class="auth-tab active" id="tabLoginBtn" onclick="setAuthTab('login')">Login</button>
+        <button type="button" class="auth-tab" id="tabRegisterBtn" onclick="setAuthTab('register')">Register</button>
+      </div>
+      <div class="login-title" id="loginTitle">Customer Account</div>
+      <div class="login-sub" id="loginSub">Log in with your Customer ID and PIN, or switch to Register to create a new customer account.</div>
+      <div class="login-row login-mode" id="loginFormRow">
+        <input type="text" id="customerLoginInput" placeholder="Customer ID (e.g. CUST01)" onkeydown="if(event.key==='Enter') submitAuthForm()" />
+        <input type="text" id="customerDisplayNameInput" class="hidden" placeholder="Display Name (e.g. Villa Sokha)" onkeydown="if(event.key==='Enter') submitAuthForm()" />
+        <div class="pin-wrap">
+          <input type="password" id="customerPinInput" placeholder="PIN / Passcode (e.g. 1234)" onkeydown="if(event.key==='Enter') submitAuthForm()" />
+          <button type="button" class="eye-btn" id="togglePinBtn" onclick="togglePinVisibility()" title="Show/Hide PIN">👁️</button>
+        </div>
+        <button class="btn btn-purple" id="authSubmitBtn" onclick="submitAuthForm()">Login</button>
+      </div>
+      <div class="remember-row">
+        <label class="remember-toggle">
+          <input type="checkbox" id="rememberAccountChk" checked onchange="toggleRememberAccount(this.checked)" />
+          <span id="rememberAccountLabel">Remember Account</span>
+        </label>
+      </div>
+    </div>
+
+    <!-- Main Control Section (Unlocked after Customer Login) -->
+    <div id="hubWorkspace" class="hidden">
+      <div class="master-row">
+        <button class="btn btn-all-on" id="allOnBtn" onclick="setAll('ON')">All Lamps ON</button>
+        <button class="btn btn-all-off" id="allOffBtn" onclick="setAll('OFF')">All Lamps OFF</button>
+        <button class="btn btn-purple" id="batchBtn" onclick="addTenBatch()">+ Quick Add 10-Pack</button>
+      </div>
+
+      <div class="report-card" id="startupReportBox">
+        <div class="report-head">
+          <div class="report-title" id="reportTitle">Startup Lamp Condition Report</div>
+          <button class="report-replay-btn" id="replayReportBtn" onclick="announceStartupLampReport(true)">🔊 Speak Report</button>
+        </div>
+        <div class="report-instruction" id="reportInstruction">
+          Please listen to the condition of each lamp below. Tap any villa to toggle ON or OFF, or tap Voice Command to control by voice.
+        </div>
+        <div class="report-list" id="reportList"></div>
+        <div class="report-thanks" id="reportThanks">
+          Thank you for choosing DigiTech Lab smart control. We will always keep improving for you.
+        </div>
+      </div>
+
+      <div class="register-box">
+        <input type="text" id="newName" placeholder="Lamp Name (e.g. Lamp 01)" />
+        <input type="text" id="newId" placeholder="Machine Code (e.g. DTL-RELAY-001)" />
+        <button class="btn btn-purple" id="addLampBtn" onclick="addSingleLamp()">+ Add Machine</button>
+      </div>
+
+      <div class="hud-list" id="hudList"></div>
+    </div>
+
+    <div class="install-banner" id="androidInstallBox">
+      <button class="install-btn" id="installBtn">Install App to Home Screen</button>
+    </div>
+
+    <div class="install-banner" id="iosInstallBox">
+      <div class="ios-hint" id="iosHintText">
+        <strong>Install on iPhone:</strong> Tap <strong>Share</strong> in Safari, then tap <strong>Add to Home Screen</strong>.
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SESSION_KEY = 'dtl_customer_session_v1';
+    const REMEMBER_CHK_KEY = 'dtl_remember_account_v1';
+    const REMEMBERED_ID_KEY = 'dtl_remembered_customer_id_v1';
+    const ACCOUNTS_KEY = 'dtl_customer_accounts_v1';
+    const STORAGE_PREFIX = 'dtl_registered_lamps_cust_';
+    const LANG_KEY = 'dtl_hub_lang_v1';
+
+    const I18N = {
+      en: {
+        title: 'Smart Lighting Hub',
+        langSwitch: 'ភាសាខ្មែរ / EN',
+        tabLogin: 'Login',
+        tabRegister: 'Register',
+        loginTitle: 'Customer Login',
+        registerTitle: 'Register Customer Account',
+        loginSub: 'Log in with your Customer ID and PIN, or switch to Register to create a new customer account.',
+        registerSub: 'Create a Customer ID, optional Display Name, and PIN to save and control your machines.',
+        loginPlaceholder: 'Customer ID (e.g. CUST01)',
+        displayNamePlaceholder: 'Display Name (e.g. Villa Sokha)',
+        pinPlaceholder: 'PIN / Passcode (e.g. 1234)',
+        loginBtn: 'Login',
+        registerAccBtn: 'Register',
+        rememberAccount: 'Remember Account',
+        logoutBtn: 'Logout',
+        enterCustAlert: 'Please enter Customer ID and PIN',
+        accExistsAlert: 'This Customer ID already exists. Switch to Login tab.',
+        accCreatedAlert: 'Account registered! You are now logged in.',
+        wrongLoginAlert: 'Invalid Customer ID or PIN',
+        loginPromptSub: 'Please log in or register a customer account',
+        summary: (label, total, on) => `${label} • ${total} machine(s) • ${on} ON`,
+        connected: 'Connected Online',
+        reconnecting: 'Reconnecting...',
+        allOn: 'All Lamps ON',
+        allOff: 'All Lamps OFF',
+        batchAdd: '+ Quick Add 10-Pack',
+        reportTitle: 'Startup Lamp Condition Report',
+        reportInstruction: 'Please listen to the condition of each lamp below. Tap any villa to toggle ON or OFF, or tap Voice Command to control by voice.',
+        reportInstructionSpoken: 'Attention please. Here is the condition report for each lamp. You can tap any villa or use voice command to control.',
+        reportThanks: 'Thank you for choosing DigiTech Lab smart control. We will always keep improving for you.',
+        reportThanksSpoken: 'Thank you for choosing DigiTech Lab smart control. We will always keep improving for you.',
+        replayReport: '🔊 Speak Report',
+        namePlaceholder: 'Lamp Name (e.g. Lamp 01)',
+        idPlaceholder: 'Machine Code (e.g. DTL-RELAY-001)',
+        addLamp: '+ Add Machine',
+        remove: 'Remove',
+        schedEnable: 'Auto Timer',
+        schedOnLabel: 'ON Time',
+        schedOffLabel: 'OFF Time',
+        schedOnSpoken: (name) => `Scheduled time reached: ${name} turned on.`,
+        schedOffSpoken: (name) => `Scheduled time reached: ${name} turned off.`,
+        voiceCmd: '🎤 VOICE COMMAND',
+        turnedOnHint: (name) => `${name}: <span style="color:#fde047;">TURNED ON 💡</span> (Tap villa to turn OFF)`,
+        turnedOffHint: (name) => `${name}: <span style="color:#d8b4fe;">TURNED OFF 🌙</span> (Tap villa to turn ON)`,
+        enterIdAlert: 'Please enter a Machine Code',
+        dupIdAlert: 'Machine Code already registered',
+        batchPrompt: 'Enter Machine Code prefix for 10 lamps:',
+        installAndroid: 'Install App to Home Screen',
+        installIos: '<strong>Install on iPhone:</strong> Tap <strong>Share</strong> in Safari, then tap <strong>Add to Home Screen</strong>.',
+        voiceNotSupported: 'Voice command works best in Chrome.',
+        listening: 'Listening',
+        allOnSpoken: 'Turning all lamps on.',
+        allOffSpoken: 'Turning all lamps off.',
+        lampOnSpoken: (name) => `${name} turned on.`,
+        lampOffSpoken: (name) => `${name} turned off.`,
+        statusSpoken: (name, state) => `${name} is currently ${state}.`,
+        startupItemSpoken: (name, isOn) => `${name} is ${isOn ? 'turned on' : 'turned off'}.`,
+        voiceHelp: 'Say turn on all, turn off all, light on, light off, or status.',
+        speechLocale: 'en-US'
+      },
+      km: {
+        title: 'មជ្ឈមណ្ឌលគ្រប់គ្រងភ្លើងឆ្លាតវៃ',
+        langSwitch: 'English / ខ្មែរ',
+        tabLogin: 'ចូលប្រើ',
+        tabRegister: 'ចុះឈ្មោះ',
+        loginTitle: 'ចូលប្រើគណនីអតិថិជន',
+        registerTitle: 'ចុះឈ្មោះគណនីអតិថិជនថ្មី',
+        loginSub: 'បញ្ចូលលេខកូដអតិថិជន និងលេខ PIN ដើម្បីចូលប្រើ ឬចុចផ្ទាំង ចុះឈ្មោះ ដើម្បីបង្កើតគណនីថ្មី។',
+        registerSub: 'បង្កើតលេខកូដអតិថិជន ឈ្មោះបង្ហាញ (មិនបង្ខំ) និងលេខ PIN ដើម្បីរក្សា និងគ្រប់គ្រងម៉ាស៊ីន។',
+        loginPlaceholder: 'លេខកូដអតិថិជន (ឧ. CUST01)',
+        displayNamePlaceholder: 'ឈ្មោះបង្ហាញ (ឧ. វីឡា សុខា)',
+        pinPlaceholder: 'លេខ PIN (ឧ. 1234)',
+        loginBtn: 'ចូលប្រើ',
+        registerAccBtn: 'ចុះឈ្មោះ',
+        rememberAccount: 'ចងចាំគណនី',
+        logoutBtn: 'ចាកចេញ',
+        enterCustAlert: 'សូមបញ្ចូលលេខកូដអតិថិជន និងលេខ PIN',
+        accExistsAlert: 'លេខកូដអតិថិជននេះមានរួចហើយ។ សូមប្តូរទៅផ្ទាំង ចូលប្រើ។',
+        accCreatedAlert: 'បានចុះឈ្មោះគណនីរួចរាល់! អ្នកបានចូលប្រើហើយ។',
+        wrongLoginAlert: 'លេខកូដអតិថិជន ឬលេខ PIN មិនត្រឹមត្រូវ',
+        loginPromptSub: 'សូមចូលប្រើ ឬចុះឈ្មោះគណនីអតិថិជន',
+        summary: (label, total, on) => `${label} • ${total} ម៉ាស៊ីន • បើក ${on}`,
+        connected: 'បានភ្ជាប់អនឡាញ',
+        reconnecting: 'កំពុងភ្ជាប់ឡើងវិញ...',
+        allOn: 'បើកភ្លើងទាំងអស់',
+        allOff: 'បិទភ្លើងទាំងអស់',
+        batchAdd: '+ ថែមរហ័ស ១០ គ្រឿង',
+        reportTitle: 'របាយការណ៍ស្ថានភាពអំពូលពេលចាប់ផ្តើម',
+        reportInstruction: 'សូមស្តាប់របាយការណ៍ស្ថានភាពអំពូលនីមួយៗខាងក្រោម។ ចុចលើផ្ទះដើម្បីបើកឬបិទ ឬចុចបញ្ជាដោយសំឡេង។',
+        reportInstructionSpoken: 'សូមយកចិត្តទុកដាក់។ នេះជារបាយការណ៍ស្ថានភាពអំពូលនីមួយៗ។ អ្នកអាចចុចលើផ្ទះ ឬប្រើសំឡេងដើម្បីគ្រប់គ្រង។',
+        reportThanks: 'សូមអរគុណដែលបានជ្រើសរើស DIGITECH LAB Smart Control។ យើងនឹងខិតខំអភិវឌ្ឍជានិច្ចដើម្បីអ្នក។',
+        reportThanksSpoken: 'សូមអរគុណដែលបានជ្រើសរើស DIGITECH LAB Smart Control។ យើងនឹងខិតខំអភិវឌ្ឍជានិច្ចដើម្បីអ្នក។',
+        replayReport: '🔊 និយាយរបាយការណ៍',
+        namePlaceholder: 'ឈ្មោះអំពូល (ឧ. អំពូល ០១)',
+        idPlaceholder: 'លេខកូដម៉ាស៊ីន (ឧ. DTL-RELAY-001)',
+        addLamp: '+ ថែមម៉ាស៊ីន',
+        remove: 'លុប',
+        schedEnable: 'កំណត់ម៉ោង',
+        schedOnLabel: 'ម៉ោងបើក',
+        schedOffLabel: 'ម៉ោងបិទ',
+        schedOnSpoken: (name) => `ដល់ម៉ោងកំណត់៖ បានបើក ${name}`,
+        schedOffSpoken: (name) => `ដល់ម៉ោងកំណត់៖ បានបិទ ${name}`,
+        voiceCmd: '🎤 បញ្ជាដោយសំឡេង',
+        turnedOnHint: (name) => `${name}: <span style="color:#fde047;">បានបើក 💡</span> (ចុចលើផ្ទះដើម្បីបិទ)`,
+        turnedOffHint: (name) => `${name}: <span style="color:#d8b4fe;">បានបិទ 🌙</span> (ចុចលើផ្ទះដើម្បីបើក)`,
+        enterIdAlert: 'សូមបញ្ចូលលេខកូដម៉ាស៊ីន (Machine Code)',
+        dupIdAlert: 'លេខកូដម៉ាស៊ីននេះត្រូវបានចុះឈ្មោះរួចហើយ',
+        batchPrompt: 'បញ្ចូលបុព្វបទ Machine Code សម្រាប់អំពូល ១០ គ្រឿង:',
+        installAndroid: 'ដំឡើងកម្មវិធីទៅអេក្រង់ដើម',
+        installIos: '<strong>ដំឡើងនៅលើ iPhone:</strong> ចុច <strong>Share</strong> ក្នុង Safari បន្ទាប់មកចុច <strong>Add to Home Screen</strong>។',
+        voiceNotSupported: 'ការបញ្ជាដោយសំឡេងដំណើរការល្អបំផុតនៅលើ Chrome។',
+        listening: 'កំពុងស្តាប់',
+        allOnSpoken: 'កំពុងបើកភ្លើងទាំងអស់',
+        allOffSpoken: 'កំពុងបិទភ្លើងទាំងអស់',
+        lampOnSpoken: (name) => `បានបើក ${name}`,
+        lampOffSpoken: (name) => `បានបិទ ${name}`,
+        statusSpoken: (name, state) => `${name} កំពុង${state === 'ON' ? 'បើក' : 'បិទ'}`,
+        startupItemSpoken: (name, isOn) => `${name} ${isOn ? 'បានបើក' : 'បានបិទ'}`,
+        voiceHelp: 'សូមនិយាយ turn on all, turn off all, បើកភ្លើងទាំងអស់, បិទភ្លើងទាំងអស់, បើកភ្លើង ឬ បិទភ្លើង',
+        speechLocale: 'km-KH'
+      }
+    };
+
+    let currentLang = localStorage.getItem(LANG_KEY) || 'en';
+    let currentCustomer = '';
+    let authTab = 'login';
+    let rememberAccount = localStorage.getItem(REMEMBER_CHK_KEY) !== 'false';
+    let isMqttOnline = false;
+    let lamps = [];
+    let mqttClient = null;
+    let currentWeatherText = '--°C';
+    let currentClockText = '-- --- ---- • --:--:--';
+    let pendingStartupReport = false;
+    let mqttSyncTimer = null;
+    let audioCtx = null;
+    const triggeredScheduleKeys = new Set();
+
+    function t() {
+      return I18N[currentLang] || I18N.en;
+    }
+
+    function getSpeechLocale() {
+      return currentLang === 'km' ? 'km-KH' : 'en-US';
+    }
+
+    function getStorageKey() {
+      return `${STORAGE_PREFIX}${currentCustomer}`;
+    }
+
+    function getAccounts() {
+      try {
+        return JSON.parse(localStorage.getItem(ACCOUNTS_KEY) || '{}');
+      } catch (e) {
+        return {};
+      }
+    }
+
+    function saveAccounts(accounts) {
+      localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
+    }
+
+    function getCustomerLabel() {
+      const accounts = getAccounts();
+      const acc = accounts[currentCustomer];
+      if (acc && acc.displayName) {
+        return `${acc.displayName} (${currentCustomer})`;
+      }
+      return currentCustomer;
+    }
+
+    function setAuthTab(tab) {
+      authTab = tab === 'register' ? 'register' : 'login';
+      const isReg = authTab === 'register';
+      const tr = t();
+      document.getElementById('tabLoginBtn').classList.toggle('active', !isReg);
+      document.getElementById('tabRegisterBtn').classList.toggle('active', isReg);
+      document.getElementById('customerDisplayNameInput').classList.toggle('hidden', !isReg);
+      document.getElementById('loginFormRow').classList.toggle('login-mode', !isReg);
+      document.getElementById('loginTitle').innerText = isReg ? tr.registerTitle : tr.loginTitle;
+      document.getElementById('loginSub').innerText = isReg ? tr.registerSub : tr.loginSub;
+      document.getElementById('authSubmitBtn').innerText = isReg ? tr.registerAccBtn : tr.loginBtn;
+    }
+
+    function togglePinVisibility() {
+      const pinInput = document.getElementById('customerPinInput');
+      const btn = document.getElementById('togglePinBtn');
+      const show = pinInput.type === 'password';
+      pinInput.type = show ? 'text' : 'password';
+      btn.innerText = show ? '🙈' : '👁️';
+    }
+
+    function submitAuthForm() {
+      if (authTab === 'register') {
+        registerCustomerAccount();
+      } else {
+        loginCustomer();
+      }
+    }
+
+    function applyUrlAutoParams() {
+      if (!currentCustomer) return;
+      const params = new URLSearchParams(window.location.search);
+      const batchParam = params.get('batch');
+      const singleId = (params.get('id') || '').trim().toUpperCase();
+      let changed = false;
+
+      if (batchParam) {
+        const ids = batchParam.split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
+        ids.forEach((id, idx) => {
+          if (!lamps.some(l => l.id === id)) {
+            lamps.push(normalizeLamp({
+              id,
+              name: `Lamp ${String(lamps.length + 1).padStart(2, '0')}`,
+              state: 'OFF'
+            }, lamps.length + idx));
+            changed = true;
+          }
+        });
+      } else if (singleId) {
+        if (!lamps.some(l => l.id === singleId)) {
+          lamps.push(normalizeLamp({
+            id: singleId,
+            name: `Lamp ${String(lamps.length + 1).padStart(2, '0')}`,
+            state: 'OFF'
+          }, lamps.length));
+          changed = true;
+        }
+      }
+
+      if (changed) {
+        localStorage.setItem(getStorageKey(), JSON.stringify(lamps));
+        syncCustomerCloudList();
+      }
+    }
+
+    function toggleRememberAccount(checked) {
+      rememberAccount = Boolean(checked);
+      localStorage.setItem(REMEMBER_CHK_KEY, rememberAccount ? 'true' : 'false');
+      if (!rememberAccount) {
+        localStorage.removeItem(REMEMBERED_ID_KEY);
+      } else {
+        const currentInputVal = (document.getElementById('customerLoginInput').value || currentCustomer || '').trim().toUpperCase();
+        if (currentInputVal) {
+          localStorage.setItem(REMEMBERED_ID_KEY, currentInputVal);
+        }
+      }
+    }
+
+    function normalizeLamp(raw, idx) {
+      return {
+        id: raw.id,
+        name: raw.name || `Lamp ${String(idx + 1).padStart(2, '0')}`,
+        state: raw.state === 'ON' ? 'ON' : 'OFF',
+        scheduleEnabled: Boolean(raw.scheduleEnabled),
+        onTime: raw.onTime || '18:00',
+        offTime: raw.offTime || '06:00'
+      };
+    }
+
+    function registerCustomerAccount() {
+      const tr = t();
+      const code = document.getElementById('customerLoginInput').value.trim().toUpperCase();
+      const displayName = document.getElementById('customerDisplayNameInput').value.trim();
+      const pin = document.getElementById('customerPinInput').value.trim();
+      if (!code || !pin) return alert(tr.enterCustAlert);
+
+      const accounts = getAccounts();
+      if (accounts[code]) return alert(tr.accExistsAlert);
+
+      accounts[code] = { pin, displayName };
+      saveAccounts(accounts);
+      currentCustomer = code;
+      localStorage.setItem(SESSION_KEY, code);
+      if (rememberAccount) {
+        localStorage.setItem(REMEMBERED_ID_KEY, code);
+      }
+      document.getElementById('customerPinInput').value = '';
+      document.getElementById('customerDisplayNameInput').value = '';
+      setAuthTab('login');
+      loadLamps();
+      applyUrlAutoParams();
+      updateAuthUI();
+      subscribeAllLamps();
+      syncCustomerCloudList();
+      alert(tr.accCreatedAlert);
+      setTimeout(() => announceStartupLampReport(false), 500);
+    }
+
+    function loginCustomer() {
+      const tr = t();
+      const code = document.getElementById('customerLoginInput').value.trim().toUpperCase();
+      const pin = document.getElementById('customerPinInput').value.trim();
+      if (!code || !pin) return alert(tr.enterCustAlert);
+
+      const accounts = getAccounts();
+      if (!accounts[code] || accounts[code].pin !== pin) {
+        return alert(tr.wrongLoginAlert);
+      }
+
+      currentCustomer = code;
+      localStorage.setItem(SESSION_KEY, code);
+      if (rememberAccount) {
+        localStorage.setItem(REMEMBERED_ID_KEY, code);
+      } else {
+        localStorage.removeItem(REMEMBERED_ID_KEY);
+      }
+      document.getElementById('customerPinInput').value = '';
+      loadLamps();
+      applyUrlAutoParams();
+      updateAuthUI();
+      subscribeAllLamps();
+      setTimeout(() => announceStartupLampReport(false), 500);
+    }
+
+    function logoutCustomer() {
+      const rememberedId = rememberAccount ? (localStorage.getItem(REMEMBERED_ID_KEY) || currentCustomer || '') : '';
+      currentCustomer = '';
+      localStorage.removeItem(SESSION_KEY);
+      lamps = [];
+      document.getElementById('customerLoginInput').value = rememberedId;
+      document.getElementById('customerPinInput').value = '';
+      updateAuthUI();
+    }
+
+    function updateAuthUI() {
+      const tr = t();
+      const loggedIn = Boolean(currentCustomer);
+      document.getElementById('loginCard').classList.toggle('hidden', loggedIn);
+      document.getElementById('hubWorkspace').classList.toggle('hidden', !loggedIn);
+      document.getElementById('logoutBtn').classList.toggle('hidden', !loggedIn);
+      document.getElementById('rememberAccountChk').checked = rememberAccount;
+      if (loggedIn) {
+        document.getElementById('logoutBtn').innerText = `${tr.logoutBtn} (${currentCustomer})`;
+        renderHudList();
+      } else {
+        document.getElementById('summaryText').innerText = tr.loginPromptSub;
+      }
+    }
+
+    function playReadyBeep() {
+      try {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return;
+        if (!audioCtx) audioCtx = new AudioContextClass();
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(740, now);
+        osc.frequency.setValueAtTime(988, now + 0.09);
+
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(0.14, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.25);
+      } catch (e) {}
+    }
+
+    function setVoiceButtonListening(idx, isListening) {
+      const btn = document.getElementById(`voice-btn-${idx}`);
+      if (!btn) return;
+      const tr = t();
+      if (isListening) {
+        btn.innerText = `🎙️ ${tr.listening}...`;
+        btn.style.boxShadow = '0 0 18px rgba(234, 179, 8, 0.75)';
+      } else {
+        btn.innerText = tr.voiceCmd;
+        btn.style.boxShadow = '';
+      }
+    }
+
+    function renderStartupReportUI() {
+      const tr = t();
+      document.getElementById('reportTitle').innerText = tr.reportTitle;
+      document.getElementById('reportInstruction').innerText = tr.reportInstruction;
+      document.getElementById('replayReportBtn').innerText = tr.replayReport;
+      document.getElementById('reportThanks').innerText = tr.reportThanks;
+      const reportList = document.getElementById('reportList');
+      reportList.innerHTML = lamps.map(lamp => {
+        const isOn = lamp.state === 'ON';
+        const condText = currentLang === 'km' ? (isOn ? 'បានបើក 💡' : 'បានបិទ 🌙') : (isOn ? 'TURNED ON 💡' : 'TURNED OFF 🌙');
+        const schedTag = lamp.scheduleEnabled ? ` ⏰ ${lamp.onTime}→${lamp.offTime}` : '';
+        return `<span class="report-pill ${isOn ? 'is-on' : 'is-off'}">${lamp.name} (${lamp.id}): ${condText}${schedTag}</span>`;
+      }).join('');
+    }
+
+    function applyLanguageUI() {
+      const tr = t();
+      document.documentElement.lang = currentLang === 'km' ? 'km' : 'en';
+      document.getElementById('appTitle').innerText = tr.title;
+      document.getElementById('langBtn').innerText = tr.langSwitch;
+      document.getElementById('tabLoginBtn').innerText = tr.tabLogin;
+      document.getElementById('tabRegisterBtn').innerText = tr.tabRegister;
+      document.getElementById('customerLoginInput').placeholder = tr.loginPlaceholder;
+      document.getElementById('customerDisplayNameInput').placeholder = tr.displayNamePlaceholder;
+      document.getElementById('customerPinInput').placeholder = tr.pinPlaceholder;
+      document.getElementById('rememberAccountLabel').innerText = tr.rememberAccount;
+      setAuthTab(authTab);
+      document.getElementById('connText').innerText = isMqttOnline ? tr.connected : tr.reconnecting;
+      document.getElementById('allOnBtn').innerText = tr.allOn;
+      document.getElementById('allOffBtn').innerText = tr.allOff;
+      document.getElementById('batchBtn').innerText = tr.batchAdd;
+      document.getElementById('newName').placeholder = tr.namePlaceholder;
+      document.getElementById('newId').placeholder = tr.idPlaceholder;
+      document.getElementById('addLampBtn').innerText = tr.addLamp;
+      document.getElementById('installBtn').innerText = tr.installAndroid;
+      document.getElementById('iosHintText').innerHTML = tr.installIos;
+      if (recognition) recognition.lang = getSpeechLocale();
+      updateClock();
+      updateAuthUI();
+    }
+
+    function toggleLanguage() {
+      currentLang = currentLang === 'en' ? 'km' : 'en';
+      localStorage.setItem(LANG_KEY, currentLang);
+      applyLanguageUI();
+    }
+
+    const canvas = document.getElementById('bgCanvas');
+    const ctx = canvas.getContext('2d');
+    let particles = [];
+    function resizeCanvas() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+    for (let i = 0; i < 40; i++) {
+      particles.push({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        r: Math.random() * 2 + 0.6,
+        vx: (Math.random() - 0.5) * 0.45,
+        vy: (Math.random() - 0.5) * 0.45,
+        a: Math.random() * 0.45 + 0.15
+      });
+    }
+    (function drawBg() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      particles.forEach(p => {
+        p.x += p.vx; p.y += p.vy;
+        if (p.x < 0 || p.x > canvas.width) p.vx *= -1;
+        if (p.y < 0 || p.y > canvas.height) p.vy *= -1;
+        ctx.fillStyle = `rgba(192, 132, 252, ${p.a})`;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+      });
+      requestAnimationFrame(drawBg);
+    })();
+
+    function loadLamps() {
+      if (!currentCustomer) {
+        lamps = [];
+        return;
+      }
+      const saved = JSON.parse(localStorage.getItem(getStorageKey()) || '[]');
+      lamps = saved.map(normalizeLamp);
+    }
+
+    function syncCustomerCloudList() {
+      if (!currentCustomer || !mqttClient || !mqttClient.connected) return;
+      mqttClient.publish(`digitech/users/${currentCustomer}/lamps`, JSON.stringify(lamps), { retain: true });
+    }
+
+    function publishLampSchedule(lamp) {
+      if (!lamp || !mqttClient || !mqttClient.connected) return;
+      mqttClient.publish(`digitech/${lamp.id}/schedule`, JSON.stringify({
+        enabled: lamp.scheduleEnabled,
+        on: lamp.onTime,
+        off: lamp.offTime
+      }), { retain: true });
+    }
+
+    function saveLamps(resub = true) {
+      if (!currentCustomer) return;
+      localStorage.setItem(getStorageKey(), JSON.stringify(lamps));
+      syncCustomerCloudList();
+      renderHudList();
+      if (resub) subscribeAllLamps();
+    }
+
+    function addSingleLamp() {
+      const tr = t();
+      const name = (document.getElementById('newName').value.trim() || `Lamp ${String(lamps.length + 1).padStart(2, '0')}`);
+      const id = document.getElementById('newId').value.trim().toUpperCase();
+      if (!id) return alert(tr.enterIdAlert);
+      if (lamps.some(l => l.id === id)) return alert(tr.dupIdAlert);
+      const newLamp = normalizeLamp({ id, name, state: 'OFF' }, lamps.length);
+      lamps.push(newLamp);
+      document.getElementById('newName').value = '';
+      document.getElementById('newId').value = '';
+      saveLamps(true);
+      publishLampSchedule(newLamp);
+    }
+
+    function addTenBatch() {
+      const tr = t();
+      const prefix = prompt(tr.batchPrompt, 'DTL-RELAY-');
+      if (!prefix) return;
+      for (let i = 1; i <= 10; i++) {
+        const id = `${prefix.toUpperCase()}${String(i).padStart(3, '0')}`;
+        if (!lamps.some(l => l.id === id)) {
+          lamps.push(normalizeLamp({ id, name: `Lamp ${String(i).padStart(2, '0')}`, state: 'OFF' }, lamps.length));
+        }
+      }
+      saveLamps(true);
+    }
+
+    function removeLamp(idx) {
+      lamps.splice(idx, 1);
+      saveLamps(true);
+    }
+
+    function updateLampSchedule(idx, field, value) {
+      const lamp = lamps[idx];
+      if (!lamp) return;
+      if (field === 'scheduleEnabled') {
+        lamp.scheduleEnabled = Boolean(value);
+      } else if (field === 'onTime' && value) {
+        lamp.onTime = value;
+      } else if (field === 'offTime' && value) {
+        lamp.offTime = value;
+      }
+      if (currentCustomer) {
+        localStorage.setItem(getStorageKey(), JSON.stringify(lamps));
+        syncCustomerCloudList();
+      }
+      publishLampSchedule(lamp);
+      renderStartupReportUI();
+    }
+
+    function checkLampSchedules(now) {
+      if (!currentCustomer || !lamps.length) return;
+      const yyyy = now.getFullYear();
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const dd = String(now.getDate()).padStart(2, '0');
+      const hh = String(now.getHours()).padStart(2, '0');
+      const min = String(now.getMinutes()).padStart(2, '0');
+      const hhmm = `${hh}:${min}`;
+      const dateStamp = `${yyyy}-${mm}-${dd}-${hhmm}`;
+      const tr = t();
+
+      lamps.forEach((lamp, idx) => {
+        if (!lamp.scheduleEnabled) return;
+
+        if (lamp.onTime === hhmm) {
+          const key = `${lamp.id}-ON-${dateStamp}`;
+          if (!triggeredScheduleKeys.has(key)) {
+            triggeredScheduleKeys.add(key);
+            setLampState(idx, 'ON');
+            speak(tr.schedOnSpoken(lamp.name));
+          }
+        }
+
+        if (lamp.offTime === hhmm) {
+          const key = `${lamp.id}-OFF-${dateStamp}`;
+          if (!triggeredScheduleKeys.has(key)) {
+            triggeredScheduleKeys.add(key);
+            setLampState(idx, 'OFF');
+            speak(tr.schedOffSpoken(lamp.name));
+          }
+        }
+      });
+    }
+
+    function setLampState(idx, newState, shouldRender = true) {
+      const lamp = lamps[idx];
+      if (!lamp) return;
+      lamp.state = newState;
+      if (mqttClient && mqttClient.connected) {
+        mqttClient.publish(`digitech/${lamp.id}/cmd`, newState, { retain: true });
+      }
+      if (currentCustomer) {
+        localStorage.setItem(getStorageKey(), JSON.stringify(lamps));
+        syncCustomerCloudList();
+      }
+      if (shouldRender) renderHudList();
+    }
+
+    function setAll(newState) {
+      for (let idx = 0; idx < lamps.length; idx++) {
+        lamps[idx].state = newState;
+        if (mqttClient && mqttClient.connected) {
+          mqttClient.publish(`digitech/${lamps[idx].id}/cmd`, newState, { retain: true });
+        }
+      }
+      if (currentCustomer) {
+        localStorage.setItem(getStorageKey(), JSON.stringify(lamps));
+        syncCustomerCloudList();
+      }
+      renderHudList();
+    }
+
+    function toggleLamp(idx) {
+      const lamp = lamps[idx];
+      if (!lamp) return;
+      setLampState(idx, lamp.state === 'ON' ? 'OFF' : 'ON');
+    }
+
+    function buildHudCardHtml(lamp, idx) {
+      const tr = t();
+      const isOn = lamp.state === 'ON';
+      const stateLabel = currentLang === 'km' ? (isOn ? 'បើក' : 'បិទ') : lamp.state;
+      return `
+        <div class="hud-section ${isOn ? 'light-active' : ''}" id="hud-card-${idx}">
+          <div class="hud-top-meta">
+            <div class="hud-chip hud-clock">${currentClockText}</div>
+
+            <div class="picker-cluster">
+              <div class="lamp-badge-select">
+                <span>${lamp.name} (${lamp.id}) &bull; ${stateLabel}</span>
+              </div>
+              <button class="quick-remove" onclick="removeLamp(${idx})">${tr.remove}</button>
+            </div>
+
+            <div class="hud-chip hud-weather">${currentWeatherText}</div>
+          </div>
+
+          <div class="house-container" onclick="toggleLamp(${idx})">
+            <svg class="hud-svg" viewBox="0 0 500 400" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <filter id="yellowGlow-${idx}" x="-20%" y="-20%" width="140%" height="140%">
+                  <feGaussianBlur stdDeviation="12" result="blur" />
+                  <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+                </filter>
+                <linearGradient id="dogFur-${idx}" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#fbbf24"/>
+                  <stop offset="100%" stop-color="#d97706"/>
+                </linearGradient>
+                <linearGradient id="butterflyGrad-${idx}" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#e879f9"/>
+                  <stop offset="50%" stop-color="#a855f7"/>
+                  <stop offset="100%" stop-color="#7c3aed"/>
+                </linearGradient>
+                <filter id="glow-${idx}" x="-20%" y="-20%" width="140%" height="140%">
+                  <feGaussianBlur stdDeviation="3" result="blur"/>
+                  <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+                </filter>
+              </defs>
+
+              <polygon points="250,370 450,270 250,170 50,270" fill="#140c29" stroke="#3b266b" stroke-width="2"/>
+              <polygon points="250,370 450,270 450,280 250,380" fill="#090514"/>
+              <polygon points="250,370 50,270 50,280 250,380" fill="#140c29"/>
+
+              <polygon class="iso-wall-dark" points="120,230 250,295 250,160 120,95"/>
+              <polygon class="iso-wall-light" points="250,295 380,230 380,95 250,160"/>
+
+              <polygon class="iso-roof-left" points="110,90 250,155 250,145 110,80"/>
+              <polygon class="iso-roof-right" points="250,155 390,85 390,75 250,145"/>
+              <polygon points="110,80 250,10 390,75 250,145" fill="#241642"/>
+
+              <polygon points="160,75 250,35 300,58 210,98" fill="#7e22ce" opacity="0.65"/>
+              <line x1="205" y1="55" x2="255" y2="78" stroke="#c084fc" stroke-width="1"/>
+
+              <polygon class="iso-glass" points="140,205 230,250 230,210 140,165"/>
+              <polygon class="iso-glass" points="270,235 360,190 360,145 270,190"/>
+              <polygon class="iso-glass" points="265,280 300,262 300,215 265,232"/>
+
+              <g class="glow-layer">
+                <ellipse cx="250" cy="290" rx="120" ry="60" fill="#fef08a" opacity="0.3" filter="url(#yellowGlow-${idx})"/>
+                <polygon points="140,205 230,250 230,210 140,165" fill="#fde047" opacity="0.9" filter="url(#yellowGlow-${idx})"/>
+                <polygon points="270,235 360,190 360,145 270,190" fill="#fde047" opacity="0.9" filter="url(#yellowGlow-${idx})"/>
+              </g>
+
+              <g transform="translate(250, 45)">
+                <ellipse cx="0" cy="0" rx="44" ry="12" fill="rgba(24, 14, 48, 0.85)" stroke="#c084fc" stroke-width="1.5"/>
+                <circle cx="-20" cy="0" r="4" fill="#10b981"/>
+                <text x="-2" y="4" font-family="'Orbitron', sans-serif" font-size="10" fill="#ffffff" font-weight="bold">ONLINE</text>
+              </g>
+
+              <g class="puppy-sleep" transform="translate(365, 225)">
+                <ellipse cx="15" cy="18" rx="20" ry="12" fill="url(#dogFur-${idx})"/>
+                <circle cx="-4" cy="12" r="14" fill="url(#dogFur-${idx})"/>
+                <ellipse cx="-12" cy="16" rx="6" ry="4" fill="#fef3c7"/>
+                <ellipse cx="-12" cy="12" rx="3" ry="2" fill="#451a03"/>
+                <path d="M -5 2 Q -16 8 -10 18 Z" fill="#b45309"/>
+                <path d="M -6 8 Q -3 11 0 8" stroke="#451a03" stroke-width="2" stroke-linecap="round" fill="none"/>
+                <text x="-8" y="-12" fill="#ffffff" font-size="13" font-weight="bold" class="sleep-z" filter="url(#glow-${idx})">Z</text>
+                <text x="6" y="-24" fill="#ffffff" font-size="11" font-weight="bold" class="sleep-z" style="animation-delay: 0.7s;" filter="url(#glow-${idx})">z</text>
+              </g>
+
+              <g class="puppy-awake" transform="translate(365, 205)">
+                <ellipse cx="14" cy="22" rx="16" ry="18" fill="url(#dogFur-${idx})"/>
+                <ellipse cx="14" cy="22" rx="9" ry="12" fill="#ffffff"/>
+                <circle cx="14" cy="-3" r="18" fill="url(#dogFur-${idx})"/>
+                <path d="M -3 -12 C -18 -4 -12 15 -2 5 Z" fill="#b45309"/>
+                <path d="M 31 -12 C 46 -4 40 15 30 5 Z" fill="#b45309"/>
+                <ellipse cx="14" cy="2" rx="8" ry="6" fill="#ffffff"/>
+                <circle cx="6" cy="-6" r="4.5" fill="#1e293b"/>
+                <circle cx="4.5" cy="-8" r="1.8" fill="#ffffff"/>
+                <circle cx="22" cy="-6" r="4.5" fill="#1e293b"/>
+                <circle cx="20.5" cy="-8" r="1.8" fill="#ffffff"/>
+                <ellipse cx="14" cy="0" rx="3.5" ry="2.2" fill="#451a03"/>
+                <path d="M 10 4 Q 14 9 18 4" stroke="#451a03" stroke-width="1.8" stroke-linecap="round" fill="none"/>
+                <path d="M 12 5 Q 14 11 16 5 Z" fill="#f43f5e"/>
+              </g>
+
+              <g class="butterfly" filter="url(#glow-${idx})" transform="translate(10, 40)">
+                <g class="wing-left">
+                  <path d="M 342 170 Q 321 155 324 173 Q 321 185 342 180 Z" fill="url(#butterflyGrad-${idx})" opacity="0.9"/>
+                  <circle cx="331" cy="169" r="2.5" fill="#fde047"/>
+                </g>
+                <g class="wing-right">
+                  <path d="M 342 170 Q 363 155 360 173 Q 363 185 342 180 Z" fill="url(#butterflyGrad-${idx})" opacity="0.9"/>
+                  <circle cx="353" cy="169" r="2.5" fill="#fde047"/>
+                </g>
+                <ellipse cx="342" cy="172" rx="2" ry="8" fill="#1e293b"/>
+                <path d="M 342 163 Q 338 157 334 159" stroke="#1e293b" stroke-width="1.5" fill="none"/>
+                <path d="M 342 163 Q 346 157 350 159" stroke="#1e293b" stroke-width="1.5" fill="none"/>
+              </g>
+            </svg>
+          </div>
+
+          <div class="schedule-bar">
+            <label class="schedule-toggle">
+              <input type="checkbox" ${lamp.scheduleEnabled ? 'checked' : ''} onchange="updateLampSchedule(${idx}, 'scheduleEnabled', this.checked)" />
+              <span>${tr.schedEnable}</span>
+            </label>
+            <span class="schedule-item">
+              <span>${tr.schedOnLabel}:</span>
+              <input type="time" value="${lamp.onTime}" onchange="updateLampSchedule(${idx}, 'onTime', this.value)" />
+            </span>
+            <span class="schedule-item">
+              <span>${tr.schedOffLabel}:</span>
+              <input type="time" value="${lamp.offTime}" onchange="updateLampSchedule(${idx}, 'offTime', this.value)" />
+            </span>
+          </div>
+
+          <div class="hud-controls">
+            <button class="voice-btn" id="voice-btn-${idx}" onclick="startListening(${idx})">${tr.voiceCmd}</button>
+            <div class="hint-text">
+              ${isOn ? tr.turnedOnHint(lamp.name) : tr.turnedOffHint(lamp.name)}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderHudList() {
+      if (!currentCustomer) return;
+      const tr = t();
+      const onCount = lamps.filter(l => l.state === 'ON').length;
+      document.getElementById('summaryText').innerText = tr.summary(getCustomerLabel(), lamps.length, onCount);
+      renderStartupReportUI();
+      const list = document.getElementById('hudList');
+      list.innerHTML = lamps.map((lamp, idx) => buildHudCardHtml(lamp, idx)).join('');
+    }
+
+    function subscribeAllLamps() {
+      if (!mqttClient || !mqttClient.connected || !currentCustomer) return;
+      mqttClient.subscribe(`digitech/users/${currentCustomer}/lamps`);
+      lamps.forEach(lamp => {
+        mqttClient.subscribe(`digitech/${lamp.id}/stat`);
+      });
+    }
+
+    function speak(text) {
+      if (!('speechSynthesis' in window)) return false;
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = getSpeechLocale();
+        window.speechSynthesis.speak(u);
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function announceStartupLampReport(forceSpeak = false) {
+      if (!currentCustomer) return;
+      renderStartupReportUI();
+      if (!('speechSynthesis' in window) || !lamps.length) return;
+      const tr = t();
+      const lines = [
+        tr.reportInstructionSpoken,
+        ...lamps.map(l => tr.startupItemSpoken(l.name, l.state === 'ON')),
+        tr.reportThanksSpoken
+      ];
+      try {
+        window.speechSynthesis.cancel();
+        lines.forEach(line => {
+          const u = new SpeechSynthesisUtterance(line);
+          u.lang = getSpeechLocale();
+          u.onerror = () => { if (!forceSpeak) pendingStartupReport = true; };
+          window.speechSynthesis.speak(u);
+        });
+        pendingStartupReport = false;
+      } catch (e) {
+        if (!forceSpeak) pendingStartupReport = true;
+      }
+    }
+
+    function bindFirstGestureAudioFallback() {
+      const handler = () => {
+        if (pendingStartupReport) {
+          announceStartupLampReport(true);
+        }
+        document.removeEventListener('pointerdown', handler);
+        document.removeEventListener('keydown', handler);
+      };
+      document.addEventListener('pointerdown', handler, { once: true });
+      document.addEventListener('keydown', handler, { once: true });
+    }
+
+    function connectMQTT() {
+      mqttClient = mqtt.connect('wss://broker.hivemq.com:8884/mqtt', {
+        clientId: 'dtl_hub_' + Math.random().toString(16).substr(2, 8),
+        clean: true,
+        reconnectPeriod: 3000
+      });
+
+      mqttClient.on('connect', () => {
+        isMqttOnline = true;
+        document.getElementById('connDot').classList.add('online');
+        document.getElementById('connText').innerText = t().connected;
+        subscribeAllLamps();
+      });
+
+      mqttClient.on('message', (topic, payload) => {
+        if (!currentCustomer) return;
+        const msg = payload.toString().trim();
+
+        if (topic === `digitech/users/${currentCustomer}/lamps` && msg) {
+          try {
+            const cloudLamps = JSON.parse(msg);
+            if (Array.isArray(cloudLamps) && cloudLamps.length > 0) {
+              lamps = cloudLamps.map(normalizeLamp);
+              localStorage.setItem(getStorageKey(), JSON.stringify(lamps));
+              subscribeAllLamps();
+              renderHudList();
+            }
+          } catch (e) {}
+          return;
+        }
+
+        const parts = topic.split('/');
+        if (parts.length === 3 && parts[0] === 'digitech' && parts[2] === 'stat') {
+          const id = parts[1];
+          const idx = lamps.findIndex(l => l.id === id);
+          if (idx !== -1 && (msg === 'ON' || msg === 'OFF')) {
+            lamps[idx].state = msg;
+            localStorage.setItem(getStorageKey(), JSON.stringify(lamps));
+            renderHudList();
+            clearTimeout(mqttSyncTimer);
+            mqttSyncTimer = setTimeout(() => {
+              announceStartupLampReport(false);
+            }, 600);
+          }
+        }
+      });
+
+      mqttClient.on('offline', () => {
+        isMqttOnline = false;
+        document.getElementById('connDot').classList.remove('online');
+        document.getElementById('connText').innerText = t().reconnecting;
+      });
+    }
+
+    function matchesAllOffVoice(said) {
+      const hasAll = said.includes('all') || said.includes('ទាំងអស់') || said.includes('អស់');
+      const hasOff = said.includes('off') || said.includes('បិទ');
+      return hasAll && hasOff;
+    }
+
+    function matchesAllOnVoice(said) {
+      const hasAll = said.includes('all') || said.includes('ទាំងអស់') || said.includes('អស់');
+      const hasOn = said.includes('on') || said.includes('បើក');
+      return hasAll && hasOn;
+    }
+
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const recognition = SpeechRec ? new SpeechRec() : null;
+    let voiceTargetIndex = 0;
+
+    if (recognition) {
+      recognition.lang = getSpeechLocale();
+      recognition.onstart = () => {
+        setVoiceButtonListening(voiceTargetIndex, true);
+      };
+      recognition.onend = () => {
+        setVoiceButtonListening(voiceTargetIndex, false);
+      };
+      recognition.onerror = () => {
+        setVoiceButtonListening(voiceTargetIndex, false);
+      };
+      recognition.onresult = (event) => {
+        setVoiceButtonListening(voiceTargetIndex, false);
+        const tr = t();
+        const said = event.results[0][0].transcript.toLowerCase().replace(/\s+/g, ' ').trim();
+        const lamp = lamps[voiceTargetIndex] || lamps[0];
+
+        if (matchesAllOffVoice(said)) {
+          setAll('OFF');
+          speak(tr.allOffSpoken);
+        } else if (matchesAllOnVoice(said)) {
+          setAll('ON');
+          speak(tr.allOnSpoken);
+        } else if (said.includes('on') || said.includes('បើក')) {
+          setLampState(voiceTargetIndex, 'ON');
+          speak(tr.lampOnSpoken(lamp.name));
+        } else if (said.includes('off') || said.includes('បិទ')) {
+          setLampState(voiceTargetIndex, 'OFF');
+          speak(tr.lampOffSpoken(lamp.name));
+        } else if (said.includes('status') || said.includes('ស្ថានភាព')) {
+          speak(tr.statusSpoken(lamp.name, lamp.state));
+        } else {
+          speak(tr.voiceHelp);
+        }
+      };
+    }
+
+    function startListening(idx) {
+      const tr = t();
+      voiceTargetIndex = idx;
+      playReadyBeep();
+      if (recognition) {
+        recognition.lang = getSpeechLocale();
+        setVoiceButtonListening(idx, true);
+        try { recognition.start(); } catch (e) {}
+      } else {
+        alert(tr.voiceNotSupported);
+      }
+    }
+
+    function updateClock() {
+      const now = new Date();
+      const locale = currentLang === 'km' ? 'km-KH' : 'en-US';
+      const d = now.toLocaleDateString(locale, { month: 'short', day: 'numeric', year: 'numeric' });
+      const tStr = now.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      currentClockText = `${d} • ${tStr}`;
+      document.querySelectorAll('.hud-clock').forEach(el => { el.innerText = currentClockText; });
+      checkLampSchedules(now);
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    (async function loadWeather() {
+      try {
+        navigator.geolocation.getCurrentPosition(async (pos) => {
+          const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${pos.coords.latitude}&longitude=${pos.coords.longitude}&current_weather=true`);
+          const j = await r.json();
+          currentWeatherText = `${j.current_weather.temperature}°C`;
+          document.querySelectorAll('.hud-weather').forEach(el => { el.innerText = currentWeatherText; });
+        }, () => {
+          currentWeatherText = '28°C';
+          document.querySelectorAll('.hud-weather').forEach(el => { el.innerText = currentWeatherText; });
+        });
+      } catch (e) {
+        currentWeatherText = '28°C';
+      }
+    })();
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
+    let deferredPrompt;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      document.getElementById('androidInstallBox').style.display = 'block';
+    });
+    document.getElementById('installBtn').addEventListener('click', async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      document.getElementById('androidInstallBox').style.display = 'none';
+      deferredPrompt = null;
+    });
+    const isIos = /iphone|ipad|ipod/.test(window.navigator.userAgent.toLowerCase());
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+    if (isIos && !isStandalone) {
+      document.getElementById('iosInstallBox').style.display = 'block';
+    }
+
+    const paramsOnBoot = new URLSearchParams(window.location.search);
+    const custFromUrl = (paramsOnBoot.get('cust') || '').trim().toUpperCase();
+    const rememberedId = rememberAccount ? (localStorage.getItem(REMEMBERED_ID_KEY) || '') : '';
+    const savedSession = custFromUrl || localStorage.getItem(SESSION_KEY) || '';
+    if (savedSession) {
+      currentCustomer = savedSession;
+      localStorage.setItem(SESSION_KEY, savedSession);
+      if (rememberAccount) {
+        localStorage.setItem(REMEMBERED_ID_KEY, savedSession);
+      }
+      document.getElementById('customerLoginInput').value = savedSession;
+      loadLamps();
+      applyUrlAutoParams();
+    } else if (rememberedId) {
+      document.getElementById('customerLoginInput').value = rememberedId;
+    }
+    applyLanguageUI();
+    bindFirstGestureAudioFallback();
+    connectMQTT();
+    if (currentCustomer) {
+      setTimeout(() => announceStartupLampReport(false), 700);
+    }
+  </script>
+</body>
+</html>

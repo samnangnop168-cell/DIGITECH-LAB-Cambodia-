@@ -1,0 +1,12 @@
+{
+  "name": "DigiTech Lab Smart Lighting Hub",
+  "short_name": "DigiTech Lamp",
+  "description": "Smart lighting hub for controlling ESP32 relay lamps over Wi-Fi and mobile data.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#090514",
+  "theme_color": "#090514",
+  "icons": []
+}
