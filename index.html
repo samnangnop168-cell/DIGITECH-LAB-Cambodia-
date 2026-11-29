@@ -917,7 +917,6 @@
     let currentWeatherText = '--°C';
     let currentClockText = '-- --- ---- • --:--:--';
     let pendingStartupReport = false;
-    let mqttSyncTimer = null;
     let audioCtx = null;
     const triggeredScheduleKeys = new Set();
 
@@ -1069,7 +1068,6 @@
       subscribeAllLamps();
       syncCustomerCloudList();
       alert(tr.accCreatedAlert);
-      setTimeout(() => announceStartupLampReport(false), 500);
     }
 
     function loginCustomer() {
@@ -1095,7 +1093,6 @@
       applyUrlAutoParams();
       updateAuthUI();
       subscribeAllLamps();
-      setTimeout(() => announceStartupLampReport(false), 500);
     }
 
     function logoutCustomer() {
@@ -1559,6 +1556,7 @@
     function announceStartupLampReport(forceSpeak = false) {
       if (!currentCustomer) return;
       renderStartupReportUI();
+      if (!forceSpeak) return;
       if (!('speechSynthesis' in window) || !lamps.length) return;
       const tr = t();
       const lines = [
@@ -1571,12 +1569,12 @@
         lines.forEach(line => {
           const u = new SpeechSynthesisUtterance(line);
           u.lang = getSpeechLocale();
-          u.onerror = () => { if (!forceSpeak) pendingStartupReport = true; };
+          u.onerror = () => { pendingStartupReport = true; };
           window.speechSynthesis.speak(u);
         });
         pendingStartupReport = false;
       } catch (e) {
-        if (!forceSpeak) pendingStartupReport = true;
+        pendingStartupReport = true;
       }
     }
 
@@ -1631,10 +1629,6 @@
             lamps[idx].state = msg;
             localStorage.setItem(getStorageKey(), JSON.stringify(lamps));
             renderHudList();
-            clearTimeout(mqttSyncTimer);
-            mqttSyncTimer = setTimeout(() => {
-              announceStartupLampReport(false);
-            }, 600);
           }
         }
       });
@@ -1781,9 +1775,6 @@
     applyLanguageUI();
     bindFirstGestureAudioFallback();
     connectMQTT();
-    if (currentCustomer) {
-      setTimeout(() => announceStartupLampReport(false), 700);
-    }
   </script>
 </body>
 </html>
