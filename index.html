@@ -917,6 +917,7 @@
     let currentWeatherText = '--°C';
     let currentClockText = '-- --- ---- • --:--:--';
     let pendingStartupReport = false;
+    let availableVoices = [];
     let audioCtx = null;
     const triggeredScheduleKeys = new Set();
 
@@ -926,6 +927,32 @@
 
     function getSpeechLocale() {
       return currentLang === 'km' ? 'km-KH' : 'en-US';
+    }
+
+    function refreshSpeechVoices() {
+      if (!('speechSynthesis' in window)) return [];
+      availableVoices = window.speechSynthesis.getVoices() || [];
+      return availableVoices;
+    }
+
+    if ('speechSynthesis' in window) {
+      refreshSpeechVoices();
+      window.speechSynthesis.onvoiceschanged = () => {
+        refreshSpeechVoices();
+      };
+    }
+
+    function findVoiceForLocale(locale) {
+      const voices = refreshSpeechVoices();
+      if (!voices.length) return null;
+      const target = locale.toLowerCase();
+      const shortLang = target.split('-')[0];
+
+      return (
+        voices.find(v => (v.lang || '').toLowerCase() === target) ||
+        voices.find(v => (v.lang || '').toLowerCase().startsWith(shortLang + '-') || (v.lang || '').toLowerCase() === shortLang) ||
+        null
+      );
     }
 
     function getStorageKey() {
@@ -1540,12 +1567,24 @@
       });
     }
 
-    function speak(text) {
-      if (!('speechSynthesis' in window)) return false;
+    function speak(text, allowFallbackToEnglish = true) {
+      if (!('speechSynthesis' in window) || !text) return false;
       try {
         window.speechSynthesis.cancel();
+        const desiredLocale = getSpeechLocale();
+        let chosenVoice = findVoiceForLocale(desiredLocale);
+        let activeLocale = desiredLocale;
+
+        if (!chosenVoice && currentLang === 'km' && allowFallbackToEnglish) {
+          chosenVoice = findVoiceForLocale('en-US') || findVoiceForLocale('en') || null;
+          activeLocale = chosenVoice ? chosenVoice.lang : 'en-US';
+        }
+
         const u = new SpeechSynthesisUtterance(text);
-        u.lang = getSpeechLocale();
+        u.lang = activeLocale;
+        if (chosenVoice) {
+          u.voice = chosenVoice;
+        }
         window.speechSynthesis.speak(u);
         return true;
       } catch (e) {
@@ -1558,17 +1597,26 @@
       renderStartupReportUI();
       if (!forceSpeak) return;
       if (!('speechSynthesis' in window) || !lamps.length) return;
+
       const tr = t();
+      const hasKhmerVoice = currentLang === 'km' ? Boolean(findVoiceForLocale('km-KH')) : true;
+      const useEnglishFallback = currentLang === 'km' && !hasKhmerVoice;
+      const pack = useEnglishFallback ? I18N.en : tr;
+      const targetLocale = useEnglishFallback ? 'en-US' : getSpeechLocale();
+      const voiceObj = findVoiceForLocale(targetLocale);
+
       const lines = [
-        tr.reportInstructionSpoken,
-        ...lamps.map(l => tr.startupItemSpoken(l.name, l.state === 'ON')),
-        tr.reportThanksSpoken
+        pack.reportInstructionSpoken,
+        ...lamps.map(l => pack.startupItemSpoken(l.name, l.state === 'ON')),
+        pack.reportThanksSpoken
       ];
+
       try {
         window.speechSynthesis.cancel();
         lines.forEach(line => {
           const u = new SpeechSynthesisUtterance(line);
-          u.lang = getSpeechLocale();
+          u.lang = voiceObj ? voiceObj.lang : targetLocale;
+          if (voiceObj) u.voice = voiceObj;
           u.onerror = () => { pendingStartupReport = true; };
           window.speechSynthesis.speak(u);
         });
