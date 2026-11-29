@@ -785,11 +785,15 @@
     const STORAGE_PREFIX = 'dtl_registered_lamps_cust_';
     const LANG_KEY = 'dtl_hub_lang_v1';
 
-    // Optional Khmer audio fallback files (e.g., km/all_on.mp3) when phone has no km-KH TTS voice
     const KHMER_AUDIO_BASE = 'km/';
     const khmerAudioPlayer = new Audio();
     let khmerQueue = [];
     let isPlayingKhmerQueue = false;
+
+    function buildKhmerTtsUrl(text) {
+      const q = encodeURIComponent(String(text || '').slice(0, 180));
+      return `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=km&q=${q}`;
+    }
 
     const I18N = {
       en: {
@@ -851,7 +855,7 @@
         statusSpoken: (name, state) => `${name} is currently ${state}.`,
         startupItemSpoken: (name, isOn) => `${name} is ${isOn ? 'turned on' : 'turned off'}.`,
         voiceHelp: 'Say turn on all, turn off all, light on, light off, or status.',
-        noKhmerTtsNotice: 'Phone TTS has no Khmer (km-KH) voice. Add km/*.mp3 audio files or enable Khmer TTS in phone settings.',
+        khmerFallbackStatus: 'Using Khmer audio fallback (native km-KH TTS not installed on this phone).',
         speechLocale: 'en-US'
       },
       km: {
@@ -913,7 +917,7 @@
         statusSpoken: (name, state) => `${name} កំពុង${state === 'ON' ? 'បើក' : 'បិទ'}`,
         startupItemSpoken: (name, isOn) => `${name} ${isOn ? 'បានបើក' : 'បានបិទ'}`,
         voiceHelp: 'សូមនិយាយ turn on all, turn off all, បើកភ្លើងទាំងអស់, បិទភ្លើងទាំងអស់, បើកភ្លើង ឬ បិទភ្លើង',
-        noKhmerTtsNotice: 'ទូរសព្ទមិនមានសំឡេងភាសាខ្មែរ (km-KH) ក្នុង TTS ទេ។ សូមដាក់ឯកសារសំឡេង km/*.mp3 ឬបន្ថែម Khmer voice ក្នុងការកំណត់ទូរសព្ទ។',
+        khmerFallbackStatus: 'កំពុងប្រើសំឡេងភាសាខ្មែរជំនួស (ទូរសព្ទមិនមាន km-KH TTS ក្នុងម៉ាស៊ីន)។',
         speechLocale: 'km-KH'
       }
     };
@@ -970,33 +974,6 @@
       if (el) el.innerText = msg;
     }
 
-    function playKhmerAudioQueue(keys) {
-      khmerQueue = [...keys];
-      isPlayingKhmerQueue = true;
-
-      const playNext = () => {
-        if (!khmerQueue.length) {
-          isPlayingKhmerQueue = false;
-          return;
-        }
-        const fileKey = khmerQueue.shift();
-        khmerAudioPlayer.src = `${KHMER_AUDIO_BASE}${fileKey}.mp3`;
-        khmerAudioPlayer.onended = playNext;
-        khmerAudioPlayer.onerror = () => {
-          setVoiceNotice(t().noKhmerTtsNotice);
-          khmerQueue = [];
-          isPlayingKhmerQueue = false;
-        };
-        khmerAudioPlayer.play().catch(() => {
-          setVoiceNotice(t().noKhmerTtsNotice);
-          khmerQueue = [];
-          isPlayingKhmerQueue = false;
-        });
-      };
-
-      playNext();
-    }
-
     function stopAllSpeech() {
       khmerQueue = [];
       isPlayingKhmerQueue = false;
@@ -1004,6 +981,39 @@
       if ('speechSynthesis' in window) {
         try { window.speechSynthesis.cancel(); } catch (e) {}
       }
+    }
+
+    function playUrlQueue(urls, onAllFail) {
+      khmerQueue = [...urls];
+      isPlayingKhmerQueue = true;
+
+      const playNext = () => {
+        if (!khmerQueue.length) {
+          isPlayingKhmerQueue = false;
+          return;
+        }
+        const nextUrl = khmerQueue.shift();
+        khmerAudioPlayer.src = nextUrl;
+        khmerAudioPlayer.onended = playNext;
+        khmerAudioPlayer.onerror = () => {
+          if (khmerQueue.length) {
+            playNext();
+          } else {
+            isPlayingKhmerQueue = false;
+            if (typeof onAllFail === 'function') onAllFail();
+          }
+        };
+        khmerAudioPlayer.play().catch(() => {
+          if (khmerQueue.length) {
+            playNext();
+          } else {
+            isPlayingKhmerQueue = false;
+            if (typeof onAllFail === 'function') onAllFail();
+          }
+        });
+      };
+
+      playNext();
     }
 
     function speak(text, audioKeys = []) {
@@ -1022,12 +1032,15 @@
             return true;
           } catch (e) {}
         }
-        if (audioKeys.length) {
-          playKhmerAudioQueue(audioKeys);
-          return true;
-        }
-        setVoiceNotice(t().noKhmerTtsNotice);
-        return false;
+
+        const localUrls = audioKeys.map(k => `${KHMER_AUDIO_BASE}${k}.mp3`);
+        const ttsUrl = buildKhmerTtsUrl(text);
+        const candidates = localUrls.length ? [...localUrls, ttsUrl] : [ttsUrl];
+        setVoiceNotice(t().khmerFallbackStatus);
+        playUrlQueue(candidates, () => {
+          setVoiceNotice('');
+        });
+        return true;
       }
 
       if (!('speechSynthesis' in window)) return false;
